@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { collectYtdTradeCounts, printYtdTradeCounts } from "./ytd-trade-count.mjs";
 
 const ROOT = process.cwd();
 const ENV_PATH = path.join(ROOT, ".env.local");
@@ -90,10 +91,11 @@ async function getValidTokens() {
   return tokens;
 }
 
-async function traderGet(relativePath) {
+async function traderGet(relativePath, signal) {
   const tokens = await getValidTokens();
   const response = await fetch(`${TRADER_BASE_URL}${relativePath}`, {
     headers: { Authorization: `Bearer ${tokens.accessToken}`, Accept: "application/json" },
+    signal,
   });
   const text = await response.text();
   let payload;
@@ -302,6 +304,15 @@ async function main() {
   const { days, symbol, quiet, exportPath } = parseArgs();
   const accounts = await traderGet("/accounts/accountNumbers");
   if (!Array.isArray(accounts) || !accounts.length) throw new Error("No authorized Schwab accounts found.");
+
+  if (process.argv.includes("--trade-count")) {
+    const stats = await collectYtdTradeCounts({
+      accounts, traderGet: relativePath => traderGet(relativePath, AbortSignal.timeout(15_000)),
+    });
+    printYtdTradeCounts(stats);
+    if (stats.failures || stats.missingDates || stats.missingActivityIds || stats.outsideWindow) process.exitCode = 1;
+    return;
+  }
 
   const end = new Date(Date.now() + 60_000);
   const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
