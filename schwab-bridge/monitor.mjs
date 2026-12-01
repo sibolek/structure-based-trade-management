@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { collectYtdTradeCounts, printYtdTradeCounts } from "./ytd-trade-count.mjs";
 import { applyExecution, createSymbolState } from "./trade-state.mjs";
 import { createLiveStateApi } from "./live-state-api.mjs";
 import {
@@ -529,6 +530,28 @@ async function monitor() {
   console.log("✓ Live state is seeded from broker positions; new fills update that state automatically");
   console.log("✓ Equity and the 0.5% risk budget refresh after completed trade cycles");
   console.log("✓ React can read masked display labels, stable opaque account IDs, and execution coverage provenance");
+  if (!process.argv.includes("--no-ytd")) {
+    console.log("✓ Schwab YTD trade count requested — live polling starts without waiting");
+    // No token refresh here: the live monitor owns refresh. Throttle additional requests.
+    void collectYtdTradeCounts({
+      accounts,
+      pause: () => sleep(Math.max(2000, pollMs)),
+      traderGet: async relativePath => {
+        const token = readTokens()?.accessToken;
+        if (!token) throw new Error("No access token.");
+        const response = await fetch(TRADER_BASE_URL + relativePath, {
+          headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) throw new Error("YTD transaction request failed.");
+        return response.json();
+      },
+    }).then(stats => {
+      console.log("\nSCHWAB YTD TRADE COUNT — STARTUP SNAPSHOT");
+      printYtdTradeCounts(stats, { compact: true });
+      console.log("");
+    }).catch(() => console.warn("\n⚠ Schwab YTD count unavailable; live monitoring continues. Run npm run schwab:trade-count separately.\n"));
+  }
   console.log("Press Ctrl+C to stop.\n");
 
   let consecutiveErrors = 0;
