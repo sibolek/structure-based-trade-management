@@ -4,6 +4,7 @@ dist/
 .env
 .env.local
 .schwab-tokens.json
+.schwab-py-token.json
 .executionos-v24-*.json
 .executionos-v24-*.json.tmp
 npm-debug.log*
