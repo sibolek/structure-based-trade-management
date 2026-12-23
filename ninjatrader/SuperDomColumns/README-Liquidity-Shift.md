@@ -2,7 +2,7 @@
 
 Build **2026-12-22.3**, December 22, 2026. Class `LiquidityShiftColumn`, file `LiquidityShift.cs`.
 
-**Status: experimental.** Earlier builds have compiled and run in NinjaTrader 8 on an overnight ES demo session. Which build was running last is not confirmed. The column has not been tested during regular trading hours, and its settings have not been tuned on real ES data.
+**Status: experimental.** This build is the version installed in NinjaTrader 8 (confirmed December 22, 2026). So far the column has run only on an overnight ES demo session. The column has not been tested during regular trading hours, and its settings have not been tuned on real ES data.
 
 It is read-only, submits no orders, and is independent of the ExecutionOS Pulling/Stacking columns.
 
