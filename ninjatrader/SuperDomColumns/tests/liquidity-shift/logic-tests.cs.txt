@@ -1,0 +1,65 @@
+using System;using System.Collections.Generic;using System.Linq;
+using NinjaTrader.NinjaScript.SuperDomColumns;
+static class T{
+ const long MS=TimeSpan.TicksPerMillisecond; static int fails=0;
+ static void Eq(string n,long got,long want){ if(got!=want){fails++;Console.WriteLine("FAIL "+n+" got "+got+" want "+want);} else Console.WriteLine("ok   "+n);}
+ static List<LiquidityShiftRow> B(params long[] a){var l=new List<LiquidityShiftRow>();for(int i=0;i<a.Length;i+=2)l.Add(new LiquidityShiftRow(a[i],a[i+1]));return l;}
+ static void K(LiquidityShiftEngine e,bool a,List<LiquidityShiftRow> r,long n){e.BeforeEvent(a,n);e.OnBook(a,r,n);}
+ static LiquidityShiftEngine E(){return new LiquidityShiftEngine(10,250,25,8,2,true);}
+ static void Unit(){
+  var e=E(); K(e,true,B(100,10,101,10,102,10),0); K(e,true,B(100,5,101,10,102,10),1000*MS); e.OnTrade(true,100,5,1010*MS); e.Advance(2000*MS);
+  Eq("filled",e.Totals(true).Filled,5);Eq("filled not gone",e.Totals(true).Gone,0);
+  e=E(); K(e,true,B(100,10,101,10,102,10),0); K(e,true,B(100,5,101,10,102,10),1000*MS); K(e,true,B(100,5,101,10,102,15),1001*MS); e.Advance(2000*MS);
+  Eq("offer moved up",e.Totals(true).MovedUp,5);Eq("arrival at 102",e.CopyCells(true)[102].ArrivedUp,5);Eq("no gone",e.Totals(true).Gone,0);
+  e=E(); K(e,true,B(100,10,101,10,102,10),0); K(e,true,B(100,5,101,10,102,10),1000*MS); e.Advance(2000*MS); Eq("gone",e.Totals(true).Gone,5);
+  // adds first, then the drop
+  e=E(); K(e,false,B(99,10,98,10,97,10),0); K(e,false,B(99,14,98,10,97,10),1000*MS); K(e,false,B(99,14,98,10,97,6),1002*MS); e.Advance(2000*MS); Eq("bid moved up, add first",e.Totals(false).MovedUp,4);
+  // partly filled, remainder moved
+  e=E(); K(e,true,B(100,10,101,10,102,10),0); e.OnTrade(true,100,3,999*MS); K(e,true,B(100,2,101,10,102,10),1000*MS); K(e,true,B(100,2,101,15,102,10),1001*MS); e.Advance(2000*MS);
+  Eq("split fill",e.Totals(true).Filled,3);Eq("split move",e.Totals(true).MovedUp,5);
+  // scrolling: far edge leaves / enters must not count
+  e=E(); K(e,true,B(100,10,101,10,102,10),0); K(e,true,B(99,4,100,10,101,10),1000*MS); e.Advance(2000*MS); Eq("edge scrolled out not gone",e.Totals(true).Gone,0);
+  e=E(); K(e,true,B(100,10,101,10,102,10),0); K(e,true,B(101,10,102,10,103,10),1000*MS); e.Advance(2000*MS); Eq("best vanished = gone 10",e.Totals(true).Gone,10); Eq("edge scrolled in not a move",e.Totals(true).MovedUp,0);
+  // too far, too late, wrong size, 1-lot
+  e=E(); K(e,true,B(100,10,120,10),0); K(e,true,B(100,5,120,15),1000*MS); e.Advance(2000*MS); Eq("too far = gone",e.Totals(true).Gone,5);
+  e=E(); K(e,true,B(100,10,101,10,102,1),0); K(e,true,B(100,5,101,10,102,1),1000*MS); K(e,true,B(100,5,101,15,102,1),1040*MS); e.Advance(2000*MS); Eq("too late = gone",e.Totals(true).Gone,5);
+  e=E(); K(e,true,B(100,10,101,10),0); K(e,true,B(100,5,101,13),1000*MS); e.Advance(2000*MS); Eq("size mismatch = gone",e.Totals(true).Gone,5);
+  e=E(); K(e,true,B(100,10,101,10),0); K(e,true,B(100,9,101,11),1000*MS); e.Advance(2000*MS); Eq("1-lot ignored",e.Totals(true).MovedUp,0);
+  // window expiry, header click
+  e=E(); K(e,true,B(100,10,101,10),0); K(e,true,B(100,5,101,15),1000*MS); e.Advance(2000*MS); e.Advance(12000*MS); Eq("expired",e.Totals(true).MovedUp,0); Eq("cells empty",e.CopyCells(true).Count,0);
+  e=E(); K(e,true,B(100,10,101,20,102,30),0); e.BeforeEvent(true,1000*MS); e.OnBook(true,B(99,4,101,20,102,30),1000*MS); e.OnBook(true,B(99,4,100,10,102,30),1000*MS); e.OnBook(true,B(99,4,100,10,101,20),1000*MS); e.Advance(2000*MS); Eq("half-shifted ladder ignored",e.Totals(true).MovedUp+e.Totals(true).MovedDown+e.Totals(true).Gone,0);
+  // positional book: overlap during a shift
+  var b=new LiquidityShiftBook(true); b.Seed(B(100,5,101,6,102,7),0); b.Apply(LiquidityShiftOp.Update,0,101,6,1*MS); Eq("overlap dirty",b.IsClean?1:0,0); b.Apply(LiquidityShiftOp.Update,1,102,7,1*MS); b.Apply(LiquidityShiftOp.Update,2,103,8,1*MS); Eq("shift clean",b.IsClean?1:0,1);
+  Eq("bad position reseeds",b.Apply(LiquidityShiftOp.Update,9,1,1,2*MS)?1:0,0); Eq("needs seed",b.NeedsSeed?1:0,1);
+ }
+ // Order-level simulator with TRUE labels, seen only through a 10-level aggregated book.
+ class O{public long P;public long Q;}
+ static long[] Sim(int seed,double evPerSec,double moveShare,double trend,int moveMs,int minSize,bool exact,int secs,bool overlap){
+  var r=new Random(seed);var e=new LiquidityShiftEngine(3600,250,moveMs,8,minSize,exact);
+  var os=new List<O>();for(int i=0;i<30;i++)for(int k=0;k<8;k++)os.Add(new O{P=1000+i,Q=Sz(r)});
+  var book=new LiquidityShiftBook(true);long now=0;long tUp=0,tDown=0,tGone=0,tFill=0,hidden=0;
+  Func<List<LiquidityShiftRow>> top=()=>os.GroupBy(o=>o.P).OrderBy(g=>g.Key).Take(10).Select(g=>new LiquidityShiftRow(g.Key,g.Sum(o=>o.Q))).ToList();
+  book.Seed(top(),0);K(e,true,book.Rows,0);
+  Action push=()=>{var want=top();e.BeforeEvent(true,now);
+    if(want[0].Price!=book.Rows[0].Price||want.Count!=book.Rows.Count||overlap&&want.Where((x,i)=>x.Price!=book.Rows[i].Price).Any()){for(int i=0;i<want.Count;i++)if(i>=book.Rows.Count||book.Rows[i].Price!=want[i].Price||book.Rows[i].Size!=want[i].Size){book.Apply(LiquidityShiftOp.Update,i,want[i].Price,want[i].Size,now);if(book.IsClean)e.OnBook(true,book.Rows,now);}}
+    else for(int i=0;i<want.Count;i++)if(book.Rows[i].Price!=want[i].Price||book.Rows[i].Size!=want[i].Size){book.Apply(LiquidityShiftOp.Update,i,want[i].Price,want[i].Size,now);if(book.IsClean)e.OnBook(true,book.Rows,now);}};
+  long end=secs*TimeSpan.TicksPerSecond;
+  while(now<end){now+=(long)(-Math.Log(1-r.NextDouble())/evPerSec*TimeSpan.TicksPerSecond);
+   long bst=os.Min(o=>o.P);double u=r.NextDouble();
+   if(u<0.05){long q=Sz(r);var o=os.First(x=>x.P==bst);q=Math.Min(q,o.Q);e.OnTrade(true,bst,q,now-2*MS);o.Q-=q;if(o.Q==0)os.Remove(o);tFill+=q;push();}
+   else if(u<0.05+moveShare){var vis=os.Where(x=>x.P<bst+9).ToList();var o=vis[r.Next(vis.Count)];long d=1+r.Next(3);if(r.NextDouble()>trend)d=-d;if(o.P+d<bst)d=Math.Abs(d);
+     bool seen=o.P+d<bst+10; long op=o.P;o.P+=d;if(seen){if(d>0)tUp+=o.Q;else tDown+=o.Q;}else hidden+=o.Q;push();}
+   else if(u<0.525+moveShare/2){var vis=os.Where(x=>x.P<bst+10).ToList();var o=vis[r.Next(vis.Count)];os.Remove(o);tGone+=o.Q;push();}
+   else {os.Add(new O{P=bst+Math.Min(9,(long)(r.NextDouble()*10)),Q=Sz(r)});push();}
+   while(os.Select(o=>o.P).Distinct().Count()<14)os.Add(new O{P=os.Max(o=>o.P)+1,Q=Sz(r)});
+  }
+  e.Advance(now+10*TimeSpan.TicksPerSecond);var t=e.Totals(true);
+  return new[]{tUp,tDown,tGone,tFill,hidden,t.MovedUp,t.MovedDown,t.Gone,t.Filled,t.Chance};}
+ static long Sz(Random r){double u=r.NextDouble();return u<.6?1:u<.78?2:u<.86?3:u<.91?4:u<.95?5:u<.98?10:20;}
+ static void Main(string[] a){Unit();
+  Console.WriteLine("\nrate  moves%  matchMs min exact | true up/down  -> found up/down  chance | true fill -> found");
+  foreach(double rate in new[]{10.0,50,200,600})foreach(double share in new[]{0.0,0.15})foreach(var cfg in new[]{Tuple.Create(5,1,true),Tuple.Create(5,2,true),Tuple.Create(5,3,true),Tuple.Create(5,5,true),Tuple.Create(25,2,true),Tuple.Create(5,2,false)}){
+   var x=Sim(7,rate,share,.8,cfg.Item1,cfg.Item2,cfg.Item3,rate>300?60:180,true);
+   Console.WriteLine("{0,4} {1,5:P0} {2,6} {3,4} {4,5} | {5,6}/{6,-6} -> {7,6}/{8,-6} {9,6} | {10,6} -> {11}",rate,share,cfg.Item1,cfg.Item2,cfg.Item3,x[0],x[1],x[5],x[6],x[9],x[3],x[8]);}
+  Console.WriteLine(fails==0?"\nALL UNIT TESTS PASS":"\nFAILURES "+fails);}
+}

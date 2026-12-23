@@ -1,0 +1,22 @@
+using System;using System.Threading;using NinjaTrader.Cbi;using NinjaTrader.Data;using NinjaTrader.Gui.SuperDom;using NinjaTrader.NinjaScript;using NinjaTrader.NinjaScript.SuperDomColumns;
+static class S{static LiquidityShiftColumn c;static SuperDomVm d;
+ static void Clock(int ms){Connection.PlaybackConnection.Now=Connection.PlaybackConnection.Now.AddMilliseconds(ms);}
+ static void D(MarketDataType s,int pos,double p,long v,Operation o=Operation.Update){c.Dp(new MarketDepthEventArgs{MarketDataType=s,Position=pos,Price=p,Volume=v,Operation=o,Instrument=d.Instrument});}
+ static void Main(){d=new SuperDomVm{Instrument=new Instrument()};d.MarketDepth=new MarketDepth<LadderRow>{Instrument=d.Instrument};
+  for(int i=0;i<40;i++){d.MarketDepth.Asks.Add(new LadderRow{Price=7362+i*.25,Volume=20});d.MarketDepth.Bids.Add(new LadderRow{Price=7361.75-i*.25,Volume=20});}
+  d.DepthLevels=25;for(int i=16;i>=-34;i--)d.Rows.Add(new PriceRow{Price=7362+i*.25});
+  c=new LiquidityShiftColumn{SuperDom=d};c.Go(State.SetDefaults);c.Go(State.Configure);c.Go(State.Active);Thread.Sleep(250);
+  Console.WriteLine("before depth : "+c.Rn());
+  D(MarketDataType.Ask,0,7362,20);D(MarketDataType.Bid,0,7361.75,20);Clock(500);
+  c.Md(new MarketDataEventArgs{MarketDataType=MarketDataType.Last,Price=7362,Bid=7361.75,Ask=7362,Volume=6,Instrument=d.Instrument});
+  D(MarketDataType.Ask,0,7362,14);Clock(100);
+  D(MarketDataType.Ask,1,7362.25,8);D(MarketDataType.Ask,4,7363,32);Clock(100);
+  D(MarketDataType.Bid,3,7361,5);Clock(600);
+  D(MarketDataType.Ask,0,7362,14);D(MarketDataType.Bid,0,7361.75,20);Clock(600);Thread.Sleep(250);
+  Console.WriteLine("after events : "+c.Rn());
+  // bid 7361.75 is hit for its full 20 and disappears: spread is now two ticks
+  c.Md(new MarketDataEventArgs{MarketDataType=MarketDataType.Last,Price=7361.75,Bid=7361.75,Ask=7362,Volume=20,Instrument=d.Instrument});
+  D(MarketDataType.Bid,0,0,0,Operation.Remove);Clock(600);Thread.Sleep(250);
+  Console.WriteLine("spread fill  : "+c.Rn());
+  c.OnColumnLabelClicked(null,null);Console.WriteLine("header click : "+c.Rn());
+  c.Go(State.Terminated);Console.WriteLine("terminated   : "+c.Rn());}}
