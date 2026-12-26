@@ -1,0 +1,3 @@
+[submodule "research/hrl-trading-risk-2026"]
+	path = research/hrl-trading-risk-2026
+	url = https://github.com/sibolek/hrl-trading-risk-2026.git
