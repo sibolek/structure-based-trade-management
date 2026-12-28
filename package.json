@@ -48,6 +48,7 @@
     "schwab:account": "node schwab-bridge/index.mjs account",
     "schwab:monitor": "node schwab-bridge/monitor.mjs",
     "schwab:history": "node schwab-bridge/history.mjs",
+    "schwab:trade-count": "node schwab-bridge/history.mjs --trade-count",
     "schwab:history-export": "node schwab-bridge/history.mjs --days=30 --quiet --export=research/30-day-management-study/raw-schwab-history.json",
     "schwab:price-history-test": "node schwab-bridge/price-history-test.mjs",
     "schwab:replay": "node schwab-bridge/replay.mjs",
